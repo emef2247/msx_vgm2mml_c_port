@@ -1,0 +1,5 @@
+/msx_vgm2mml
+/msx_vgm2mml.exe
+*.o
+*.wo
+/build/

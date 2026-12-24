@@ -1,0 +1,96 @@
+name: release-binaries
+
+# Build msx_vgm2mml for Linux and Windows and attach the archives
+# to the GitHub release of the pushed tag. This workflow lives in
+# the C port tree (c/ in the development monorepo) so that it sits
+# at the repository root once the tree is exported as the
+# standalone msx_vgm2mml_c_port repository.
+#
+# The builds use the same CMake presets as a local build (see
+# README.md). The Windows binary is cross-built with MinGW-w64 and
+# must link win-iconv; CMake fails the configure step otherwise
+# (see CMakeLists.txt). Each archive contains the executable,
+# README.md, LICENSE, THIRD_PARTY_NOTICES.md and a generated
+# BUILD_INFO.txt recording the toolchain/package versions and the
+# resolved iconv archive (see THIRD_PARTY_NOTICES.md,
+# "Distribution checklist").
+#
+# The version in the archive names is the tag name (e.g. v2.8.0).
+# Can also be run manually from the Actions tab; a manual run only
+# uploads build artifacts and does not touch any release.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build (CMake preset "linux")
+        run: |
+          cmake --preset linux
+          cmake --build --preset linux
+      - name: Record build information
+        run: ./scripts/write_build_info.sh ./msx_vgm2mml BUILD_INFO.txt
+      - name: Package
+        run: |
+          ver="${GITHUB_REF_NAME}"
+          mkdir -p dist
+          tar -czf "dist/msx_vgm2mml-${ver}-linux-x86_64.tar.gz" \
+            msx_vgm2mml README.md LICENSE THIRD_PARTY_NOTICES.md \
+            BUILD_INFO.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*
+
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MinGW-w64 cross toolchain and win-iconv
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-mingw-w64-x86-64 win-iconv-mingw-w64-dev zip
+      - name: Build (CMake preset "windows-cross")
+        run: |
+          cmake --preset windows-cross
+          cmake --build --preset windows-cross
+      - name: Record build information
+        run: |
+          iconv_archive=$(grep '^MSX_ICONV_ARCHIVE_PATH' \
+            build/windows-cross/CMakeCache.txt | cut -d= -f2-)
+          echo "iconv archive resolved by CMake: ${iconv_archive}"
+          ./scripts/write_build_info.sh ./msx_vgm2mml.exe \
+            BUILD_INFO.txt "${iconv_archive}"
+      - name: Package
+        run: |
+          ver="${GITHUB_REF_NAME}"
+          mkdir -p dist staging
+          cp msx_vgm2mml.exe README.md LICENSE THIRD_PARTY_NOTICES.md \
+            BUILD_INFO.txt staging/
+          (cd staging && zip -r "../dist/msx_vgm2mml-${ver}-windows-x86_64.zip" .)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Attach archives to the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
