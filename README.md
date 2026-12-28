@@ -8,7 +8,7 @@ VGMに記録されたレジスタ操作を解析し、音符・音価・音量�
 
 MMLに加え、VGMの生成や、編集用のMML・MIDI（SMF）を出力するBlueprint機能にも対応しています。また、複数のサウンドカートリッジの構成に合わせたVGMを生成することができます。
 
-本リポジトリは [msx_vgm2mml（Python版）](https://github.com/emef2247/msx_vgm2mml) v2.7.0をベースに、C（C99）で再実装したものです。変換処理はCで完結するため、通常の実行にPythonは必要ありません。
+本リポジトリは [msx_vgm2mml（Python版）](https://github.com/emef2247/msx_vgm2mml) v2.7.1をベースに、C（C99）で再実装したものです。変換処理はCで完結するため、通常の実行にPythonは必要ありません。
 
 Python版を仕様・変換結果の基準とし、演奏情報を保持する共通の中間表現（Musical Layer）を経由する構成も引き継いでいます。C版は独立した実装であり、Python版を置き換えるものではありません。
 
@@ -82,7 +82,7 @@ Blueprintでは、音色や音量の再現よりも、音符・音価・休符�
 
 ## 対応する音源
 
-以下は移植元であるPython版v2.7.0の対応範囲を示す表です。C版もこの範囲を移植対象としていますが、すべての入力・出力の組み合わせで同等性が確認済みという意味ではありません。MGS変換欄はC版ではMGSDRV用MMLの生成までに相当します。
+以下は移植元であるPython版v2.7.1の対応範囲を示す表です。C版もこの範囲を移植対象としていますが、すべての入力・出力の組み合わせで同等性が確認済みという意味ではありません。MGS変換欄はC版ではMGSDRV用MMLの生成までに相当します。
 
 | VGMの音源 | MGS変換 | Blueprint | vgm-variants |
 | --- | :---: | :---: | :---: |
@@ -150,7 +150,7 @@ MGSのサイズ制限など、共通の注意点は [Python版README](https://gi
 | makoto | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | △ | ○ | ○ | ○ | ○ | △ | ○ | △ |
 | misato | ○ | ○ | ○ | ○ | ○ | ○ | △ | △ | △ | △ | ○ | △ | △ | △ | ○ | △ |
 | msxaudio | ○ | — | — | ○ | ○ | ○ | ○ | △ | △ | — | — | — | — | — | — | — |
-| opl3 | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | △ | ○ | — | — | — | — | — |
+| opl3 | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | △ | ○ | — | — | △ | — | — |
 
 各プロファイルでは、入力VGMから抽出した演奏情報を、対応するサウンドカートリッジの音源へ割り当てます。複数の音源が混在する場合は、音源ごとの優先順位に従ってチャンネルを割り当てます。音源の仕様やチャンネル数の制約により、一部の演奏情報を再現できない場合があります。
 
@@ -236,7 +236,7 @@ A tool that analyzes register operations recorded in VGM files, extracts musical
 
 In addition to MML output, it supports VGM generation and a Blueprint feature that produces editable MML and MIDI (SMF) files. It can also generate VGM files for various combinations of sound cartridges.
 
-This repository is a C99 reimplementation of [msx_vgm2mml (Python)](https://github.com/emef2247/msx_vgm2mml) v2.7.0. Python is not required to run the converter.
+This repository is a C99 reimplementation of [msx_vgm2mml (Python)](https://github.com/emef2247/msx_vgm2mml) v2.7.1. Python is not required to run the converter.
 
 The Python implementation remains the reference for conversion behavior and the shared musical representation (Musical Layer). The C port is an independent implementation, not a replacement for the Python project.
 
@@ -310,7 +310,7 @@ The `--force` option does not guarantee successful conversion of every input. Ch
 
 ## Supported Sound Chips
 
-The following table describes the support matrix of the upstream Python v2.7.0 implementation. It represents the scope of the C port, not a guarantee that every input/output combination has been verified for equivalence. For the C port, the MGS conversion column refers to MML generation only.
+The following table describes the support matrix of the upstream Python v2.7.1 implementation. It represents the scope of the C port, not a guarantee that every input/output combination has been verified for equivalence. For the C port, the MGS conversion column refers to MML generation only.
 
 | VGM Sound Chip | MGS Conversion | Blueprint | VGM Variants |
 | --- | :---: | :---: | :---: |
@@ -376,7 +376,7 @@ The following is the Python implementation's profile matrix, provided as a refer
 | makoto | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Approximate | Yes | Yes | Yes | Yes | Approximate | Yes | Approximate |
 | misato | Yes | Yes | Yes | Yes | Yes | Yes | Approximate | Approximate | Approximate | Approximate | Yes | Approximate | Approximate | Approximate | Yes | Approximate |
 | msxaudio | Yes | No | No | Yes | Yes | Yes | Yes | Approximate | Approximate | No | No | No | No | No | No | No |
-| opl3 | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Approximate | Yes | No | No | No | No | No |
+| opl3 | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Approximate | Yes | No | No | Approximate | No | No |
 
 Each profile maps the musical information extracted from the input VGM to the sound chips available in the corresponding MSX sound cartridge configuration. When multiple sound sources are present, channels are allocated according to source priorities. Some performance details may not be reproduced due to hardware limitations or the number of available channels.
 

@@ -5,7 +5,7 @@ Copyright (c) 2026 emef2247.
 The original project source in this repository is licensed under the MIT
 License (see [LICENSE](LICENSE)). This is the C port of
 [msx_vgm2mml](https://github.com/emef2247/msx_vgm2mml), based on the Python
-v2.7.0 implementation. Third-party components and referenced materials retain
+v2.7.1 implementation. Third-party components and referenced materials retain
 their own copyright notices and licensing conditions.
 
 This notice distinguishes inherited reference material, external
