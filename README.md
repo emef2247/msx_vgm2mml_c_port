@@ -67,14 +67,14 @@ Blueprintでは、音色や音量の再現よりも、音符・音価・休符�
 | オプション | 説明 |
 | --- | --- |
 | `--outdir OUTDIR` | 出力先ディレクトリ。ディレクトリ入力時は入力の相対構造を維持 |
-| `--debug` | MML・VGM・Blueprintおよび診断情報の出力を試みる |
+| `--debug` | MML・VGM・Blueprintに加えて診断情報も出力 |
 | `--target` | MGSDRV用MMLを生成 |
-| `--vgm-variants` | サウンドカートリッジ構成別のVGMを生成 |
+| `--vgm-variants` | サウンドカートリッジ構成別のVGMに加え、`tracks/`と`blueprint/`も生成 |
 | `--force` | 未対応の処理を省略できる場合は変換を継続 |
 | `--dump-passes` | `--debug` と併用して解析途中の情報を出力 |
 | `--help` | コマンドラインの使い方を表示 |
 
-`--debug`、`--target`、`--vgm-variants` は別々の処理ルートです。複数の出力を得る場合は、それぞれ個別に実行してください。
+`--vgm-variants` を指定した実行では、構成別VGMに加えて、通常の生成物である `tracks/`（MGSDRV用MMLと参照VGM）と `blueprint/`（編集用MML・MIDI）も同じ実行で生成されます（Python版 `scripts/export_mgs.py` の1回の実行と同じ構成です）。Blueprintは常設の生成物であり、debug専用の機能ではありません。C版ではMGSCコンパイルを行わないため `tracks/<曲名>.mgs` は生成されません。また、この実行では診断情報は出力されません。診断情報が必要な場合は `--debug` を個別に実行してください。`--target` はMMLのみを生成する単独ルートです。
 
 オプションなしではVGMのヘッダー情報とコマンド統計を表示します。`--outdir` のみを指定した場合は解析用CSVなどを出力します。
 
@@ -125,7 +125,7 @@ VGMとMMLでは表現方法や制約が異なるため、元の演奏を完全�
 ### Python版との違い
 
 - C版ではMGSコンパイル、外部ツールの自動セットアップ、コンパイル後のKey-On検証は行いません。
-- gzip圧縮されたVGZは直接読み込めません。事前に展開してVGMとして使用してください。
+- VGZ（gzip圧縮されたVGM）もそのまま入力できます。拡張子ではなく内容のマジックバイトで判定するため、gzip圧縮された `.vgm` ファイルも扱えます。
 - Python版の `--output-format`、`--timeout` は未対応です。
 - Python版との同等性は段階的に検証しています。各音源の変換結果や出力ファイルが常に完全に一致するとは限りません。
 
@@ -140,7 +140,7 @@ MGSのサイズ制限など、共通の注意点は [Python版README](https://gi
 ./msx_vgm2mml INDIR --outdir OUTDIR --vgm-variants --force
 ```
 
-生成物は `vgm-variants/<1本目のプロファイル名>/<曲名>.vgm` に出力されます。組み合わせは1本目のフォルダの下に、追加要素の名前のサブフォルダに入ります（例：`vgm-variants/sfg01/makoto/<曲名>.vgm`、`vgm-variants/layered/scc/<曲名>.vgm`）。変換不能な構成や、親プロファイルと同一のVGMは出力されません。
+生成物は `vgm-variants/<1本目のプロファイル名>/<曲名>.vgm` に出力されます。組み合わせは1本目のフォルダの下に、追加要素の名前のサブフォルダに入ります（例：`vgm-variants/sfg01/makoto/<曲名>.vgm`、`vgm-variants/layered/scc/<曲名>.vgm`）。変換不能な構成や、親プロファイルと同一のVGMは出力されません。同じ実行で `tracks/`（MMLと参照VGM）と `blueprint/` も出力されます。
 
 以下はPython版のプロファイル対応表です。C版の移植目標の目安として掲載しています。
 
@@ -295,14 +295,14 @@ For details, see the [Blueprint Specification (Python project)](https://github.c
 | Option | Description |
 | --- | --- |
 | `--outdir OUTDIR` | Specify the output directory; preserve relative paths for directory inputs |
-| `--debug` | Attempt MML, VGM, and Blueprint generation, including diagnostic output |
+| `--debug` | Generate MML, VGM, and Blueprint output, plus diagnostic information |
 | `--target` | Generate MGSDRV-compatible MML |
-| `--vgm-variants` | Generate VGM files for sound cartridge configurations |
+| `--vgm-variants` | Generate cartridge-configuration VGMs, plus `tracks/` and `blueprint/` |
 | `--force` | Continue conversion where unsupported operations can be omitted |
 | `--dump-passes` | Use with `--debug` to output intermediate analysis data |
 | `--help` | Show command-line usage |
 
-`--debug`, `--target`, and `--vgm-variants` select separate processing routes. Run them separately when multiple types of output are needed.
+A run with `--vgm-variants` also generates the standing production outputs `tracks/` (MGSDRV MML and the reference VGM) and `blueprint/` (editable MML and MIDI) in the same run, matching a single run of the Python `scripts/export_mgs.py`. Blueprint is a standing production output, not a debug-only feature. The C port does not run the MGSC compile, so `tracks/<song>.mgs` is not generated, and this run does not emit diagnostic information; run `--debug` separately when diagnostics are needed. `--target` remains a standalone MML-only route.
 
 With no options, the tool displays VGM header information and command statistics. Specifying only `--outdir` produces analysis CSVs and related data.
 
@@ -351,7 +351,7 @@ MGS compilation and actual MSX players also have buffer-size limitations. Edit o
 ### Differences from the Python Version
 
 - MGS compilation, external tool setup, and post-compilation Key-On verification are not performed by the C port.
-- Gzip-compressed VGZ files are not supported directly. Decompress them before conversion.
+- VGZ files (gzip-compressed VGM) can be used directly as input. Detection is by the gzip magic bytes, not the file name, so a gzipped file named `.vgm` also works.
 - The Python options `--output-format` and `--timeout` are not supported.
 - Equivalence with the Python implementation is being verified incrementally. Identical conversion results and output files are not guaranteed for every input.
 
@@ -366,7 +366,7 @@ Use `--vgm-variants` to generate VGM files for different sound cartridge configu
 ./msx_vgm2mml INDIR --outdir OUTDIR --vgm-variants --force
 ```
 
-Output goes to `vgm-variants/<first cartridge profile>/<song>.vgm`. Combinations are placed in subfolders named after the additional elements (e.g. `vgm-variants/sfg01/makoto/<song>.vgm`, `vgm-variants/layered/scc/<song>.vgm`). Configurations that cannot be generated and files identical to the parent profile are omitted.
+Output goes to `vgm-variants/<first cartridge profile>/<song>.vgm`. Combinations are placed in subfolders named after the additional elements (e.g. `vgm-variants/sfg01/makoto/<song>.vgm`, `vgm-variants/layered/scc/<song>.vgm`). Configurations that cannot be generated and files identical to the parent profile are omitted. The same run also writes `tracks/` (MML and reference VGM) and `blueprint/`.
 
 The following is the Python implementation's profile matrix, provided as a reference for the scope of the C port.
 

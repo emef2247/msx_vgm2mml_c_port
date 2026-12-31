@@ -42,6 +42,7 @@
 #include "segment.h"
 #include "target.h"
 #include "variants.h"
+#include "gzload.h"
 #include "vgm.h"
 
 static void print_offset_field(const char *label, uint32_t raw,
@@ -295,6 +296,145 @@ static int is_unsupported_public_option(const char *arg)
     return 0;
 }
 
+static int mkdirs_path(const char *path);
+
+#ifdef _WIN32
+#include <direct.h>
+#define remove_dir(path) _rmdir(path)
+#else
+#include <unistd.h>
+#define remove_dir(path) rmdir(path)
+#endif
+
+/* "<dir>/<name>", malloc'd (name may itself contain slashes). */
+static char *join_alloc(const char *dir, const char *name)
+{
+    size_t len = strlen(dir) + 1 + strlen(name) + 1;
+    char *path = (char *)malloc(len);
+    snprintf(path, len, "%s/%s", dir, name);
+    return path;
+}
+
+/* Recursive delete (files and directories); a missing path is a
+ * no-op.  Used for the combined stage's scratch directory and for
+ * replacing a previously published blueprint/ directory. */
+static void remove_tree(const char *path)
+{
+    struct stat st;
+    if (stat(path, &st) != 0)
+        return;
+    if (S_ISDIR(st.st_mode)) {
+        DIR *dir = opendir(path);
+        if (dir) {
+            struct dirent *ent;
+            while ((ent = readdir(dir)) != NULL) {
+                char *child;
+                if (strcmp(ent->d_name, ".") == 0 ||
+                    strcmp(ent->d_name, "..") == 0)
+                    continue;
+                child = join_alloc(path, ent->d_name);
+                remove_tree(child);
+                free(child);
+            }
+            closedir(dir);
+        }
+        remove_dir(path);
+    } else {
+        remove(path);
+    }
+}
+
+/* Move src to dst (both inside the same output tree, so rename
+ * suffices), replacing whatever an earlier run published at dst.
+ * *existed reports whether src was there at all; a missing src is
+ * not an error here, the caller decides whether it had to exist. */
+static int move_published(const char *src, const char *dst, int *existed)
+{
+    struct stat st;
+    *existed = stat(src, &st) == 0;
+    if (!*existed)
+        return 0;
+    remove_tree(dst);
+    return rename(src, dst) != 0;
+}
+
+/* The tracks/ + blueprint/ half of the combined --vgm-variants
+ * export, mirroring scripts/export_mgs.py's single run.  tracks/
+ * and blueprint/ are standing production outputs, not debug
+ * products: the plan pipeline that produces them (the same code
+ * the --debug route drives) also writes the diagnostic dump
+ * set, so it runs here into a scratch directory inside the
+ * package and only the production products are published, in
+ * the Python layout (blueprint/, tracks/<stem>.vgm,
+ * tracks/<stem>.mml).  The diagnostics are discarded, the same
+ * publish-from-temporary shape Python's export uses when
+ * diagnostics are not retained; the --debug route is the one
+ * that keeps them.  tracks/<stem>.mgs is not published: the
+ * C port does not run the MGSC compile.  Returns 0 when the
+ * stage succeeded and at least the merged MML or the reference
+ * VGM was published. */
+static int combined_tracks_blueprint(const uint8_t *data, size_t size,
+                                     const VgmHeader *header,
+                                     const char *vgm_path,
+                                     const char *outdir,
+                                     const char *stem, int force,
+                                     int dump_passes)
+{
+    char *stage_root = join_alloc(outdir, ".combined_stage");
+    char *stage = join_alloc(stage_root, stem);
+    char *tracks_dir = join_alloc(outdir, "tracks");
+    int stage_rc, failed;
+    int published_mml = 0, published_vgm = 0, has_blueprint = 0;
+
+    remove_tree(stage);
+    mkdirs_path(stage);
+    stage_rc = debug_run(data, size, header, vgm_path, stage, stem,
+                         force, dump_passes);
+    mkdirs_path(tracks_dir);
+    {
+        char *src = join_alloc(stage, "blueprint");
+        char *dst = join_alloc(outdir, "blueprint");
+        if (move_published(src, dst, &has_blueprint) != 0)
+            stage_rc = 1;
+        free(src);
+        free(dst);
+    }
+    {
+        char name[300];
+        char *stage_tracks = join_alloc(stage, "tracks");
+        char *src, *dst;
+        snprintf(name, sizeof name, "%s.vgm", stem);
+        src = join_alloc(stage_tracks, name);
+        dst = join_alloc(tracks_dir, name);
+        if (move_published(src, dst, &published_vgm) != 0)
+            stage_rc = 1;
+        free(src);
+        free(dst);
+        free(stage_tracks);
+        snprintf(name, sizeof name, "%s.mml", stem);
+        src = join_alloc(stage, name);
+        dst = join_alloc(tracks_dir, name);
+        if (move_published(src, dst, &published_mml) != 0)
+            stage_rc = 1;
+        free(src);
+        free(dst);
+    }
+    remove_tree(stage_root);
+    failed = stage_rc != 0 || (!published_mml && !published_vgm);
+    if (failed) {
+        fprintf(stderr, "error: tracks/blueprint conversion failed "
+                        "for %s\n", vgm_path);
+    } else {
+        printf("Tracks:          %s/tracks/\n", outdir);
+        if (has_blueprint)
+            printf("Blueprint:       %s/blueprint/\n", outdir);
+    }
+    free(stage_root);
+    free(stage);
+    free(tracks_dir);
+    return failed;
+}
+
 /* The parsed command line, shared by the single-file path and
  * the directory walk below. */
 typedef struct {
@@ -329,10 +469,23 @@ static int process_file(const char *vgm_path, const char *outdir,
         return 1;
     }
     if (size >= 2 && data[0] == 0x1F && data[1] == 0x8B) {
-        fprintf(stderr,
-                "error: gzip-compressed .vgz input is not supported yet\n");
+        /* gzip-compressed input (.vgz), detected by the magic
+         * bytes like py/vgm_io.py - never by the file name, so a
+         * gzipped file named .vgm works too.  Decompress here, at
+         * the single load point, so every route below sees the
+         * raw VGM bytes. */
+        uint8_t *raw = NULL;
+        size_t raw_size = 0;
+        char gzerr[256] = {0};
+        if (gz_decompress(data, size, &raw, &raw_size,
+                          gzerr, sizeof gzerr) != 0) {
+            fprintf(stderr, "error: %s: %s\n", vgm_path, gzerr);
+            free(data);
+            return 1;
+        }
         free(data);
-        return 1;
+        data = raw;
+        size = raw_size;
     }
     if (vgm_parse_header(data, size, &header) != 0) {
         fprintf(stderr, "error: invalid or truncated VGM header\n");
@@ -341,10 +494,15 @@ static int process_file(const char *vgm_path, const char *outdir,
     }
     if (variants_mode) {
         /* Milestone 8: the export_mgs --vgm-variants route
-         * (cartridge variant VGMs under <outdir>/vgm-variants). */
+         * (cartridge variant VGMs under <outdir>/vgm-variants).
+         * Like scripts/export_mgs.py's single run, the same
+         * invocation also publishes the production tracks/ and
+         * blueprint/ folders.  The two stages report separately
+         * and neither stage's failure discards the other's
+         * output. */
         char stem[256];
         char errbuf[512] = {0};
-        int rc;
+        int rc, trc;
         if (!outdir) {
             fprintf(stderr, "error: --vgm-variants needs an output directory "
                     "(--outdir <dir>)\n");
@@ -360,8 +518,11 @@ static int process_file(const char *vgm_path, const char *outdir,
                     vgm_path, errbuf);
         else
             printf("Variants:        %s/vgm-variants/\n", outdir);
+        trc = combined_tracks_blueprint(data, size, &header, vgm_path,
+                                        outdir, stem, force,
+                                        dump_passes);
         free(data);
-        return rc != 0;
+        return (rc != 0 || trc != 0);
     }
     if (debug_mode) {
         /* Milestone 9: the production route with the --debug /
