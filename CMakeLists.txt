@@ -18,6 +18,7 @@ endif()
 add_executable(msx_vgm2mml
     src/main.c
     src/vgm.c
+    src/gzload.c
     src/opll.c
     src/pass.c
     src/segment.c

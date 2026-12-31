@@ -42,6 +42,7 @@
 #include "segment.h"
 #include "target.h"
 #include "variants.h"
+#include "gzload.h"
 #include "vgm.h"
 
 static void print_offset_field(const char *label, uint32_t raw,
@@ -468,10 +469,23 @@ static int process_file(const char *vgm_path, const char *outdir,
         return 1;
     }
     if (size >= 2 && data[0] == 0x1F && data[1] == 0x8B) {
-        fprintf(stderr,
-                "error: gzip-compressed .vgz input is not supported yet\n");
+        /* gzip-compressed input (.vgz), detected by the magic
+         * bytes like py/vgm_io.py - never by the file name, so a
+         * gzipped file named .vgm works too.  Decompress here, at
+         * the single load point, so every route below sees the
+         * raw VGM bytes. */
+        uint8_t *raw = NULL;
+        size_t raw_size = 0;
+        char gzerr[256] = {0};
+        if (gz_decompress(data, size, &raw, &raw_size,
+                          gzerr, sizeof gzerr) != 0) {
+            fprintf(stderr, "error: %s: %s\n", vgm_path, gzerr);
+            free(data);
+            return 1;
+        }
         free(data);
-        return 1;
+        data = raw;
+        size = raw_size;
     }
     if (vgm_parse_header(data, size, &header) != 0) {
         fprintf(stderr, "error: invalid or truncated VGM header\n");

@@ -125,7 +125,7 @@ VGMとMMLでは表現方法や制約が異なるため、元の演奏を完全�
 ### Python版との違い
 
 - C版ではMGSコンパイル、外部ツールの自動セットアップ、コンパイル後のKey-On検証は行いません。
-- gzip圧縮されたVGZは直接読み込めません。事前に展開してVGMとして使用してください。
+- VGZ（gzip圧縮されたVGM）もそのまま入力できます。拡張子ではなく内容のマジックバイトで判定するため、gzip圧縮された `.vgm` ファイルも扱えます。
 - Python版の `--output-format`、`--timeout` は未対応です。
 - Python版との同等性は段階的に検証しています。各音源の変換結果や出力ファイルが常に完全に一致するとは限りません。
 
@@ -351,7 +351,7 @@ MGS compilation and actual MSX players also have buffer-size limitations. Edit o
 ### Differences from the Python Version
 
 - MGS compilation, external tool setup, and post-compilation Key-On verification are not performed by the C port.
-- Gzip-compressed VGZ files are not supported directly. Decompress them before conversion.
+- VGZ files (gzip-compressed VGM) can be used directly as input. Detection is by the gzip magic bytes, not the file name, so a gzipped file named `.vgm` also works.
 - The Python options `--output-format` and `--timeout` are not supported.
 - Equivalence with the Python implementation is being verified incrementally. Identical conversion results and output files are not guaranteed for every input.
 
